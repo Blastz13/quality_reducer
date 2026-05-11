@@ -1,0 +1,35 @@
+[tool.poetry]
+name = "gateway"
+version = "0.1.0"
+description = ""
+authors = ["rom.sinitsyn <rom.sinitsyn@x5.ru>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = "^0.111.1"
+aiokafka = "^0.11.0"
+minio = "^7.2.7"
+kafka-python = "^2.0.2"
+sqlalchemy = "^2.0.31"
+asyncpg = "^0.29.0"
+greenlet = "^3.0.3"
+pyjwt = "^2.8.0"
+opentelemetry-api = "^1.26.0"
+opentelemetry-sdk = "^1.26.0"
+opentelemetry-exporter-otlp-proto-http = "^1.26.0"
+opentelemetry-exporter-prometheus = "^0.47b0"
+opentelemetry-exporter-jaeger = "^1.21.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^7.4.0"
+pytest-asyncio = "^0.21.0"
+pytest-cov = "^4.0.0"
+pytest-mock = "^3.11.1"
+pytest-env = "^0.8.2"
+faker = "^18.0.0"
+aiosqlite = "^0.19.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

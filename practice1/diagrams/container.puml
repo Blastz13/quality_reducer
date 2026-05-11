@@ -1,0 +1,49 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контейнеров системы Quality Reducer
+
+Person(user, "Пользователь", "Зарегистрированный пользователь")
+
+System_Boundary(quality_reducer, "Quality Reducer System") {
+    Container(web_app, "Web Application", "HTML/JavaScript", "Предоставляет UI для загрузки изображений, просмотра истории и аутентификации")
+    Container(gateway, "Gateway Service", "FastAPI (Python)", "Обрабатывает REST API запросы, валидирует JWT, отправляет задачи в Kafka")
+    Container(auth_service, "Auth Service", "FastAPI (Python)", "OIDC-сервис для аутентификации и генерации JWT токенов")
+    Container(reducer, "Reducer Service", "Python + Pillow", "Консьюмер Kafka, обрабатывает изображения (снижение качества до 30%)")
+
+    ContainerDb(gateway_db, "Gateway Database", "PostgreSQL", "Хранит метаданные пользователей и изображений")
+    ContainerDb(auth_db, "Auth Database", "PostgreSQL", "Хранит данные пользователей для аутентификации")
+}
+
+System_Ext(kafka, "Apache Kafka", "Брокер сообщений")
+System_Ext(minio, "MinIO", "Объектное хранилище")
+System_Ext(jaeger, "Jaeger", "Distributed tracing")
+System_Ext(prometheus, "Prometheus", "Сбор метрик")
+System_Ext(grafana, "Grafana", "Визуализация метрик")
+
+Rel(user, web_app, "Использует", "HTTPS")
+Rel(user, grafana, "Просматривает дашборды", "HTTPS")
+Rel(web_app, gateway, "Вызывает API", "REST/JSON + JWT")
+Rel(web_app, auth_service, "Аутентифицируется", "REST/JSON")
+
+Rel(gateway, auth_service, "Валидирует JWT токены", "JWT verification")
+Rel(gateway, gateway_db, "Читает/записывает метаданные", "SQL")
+Rel(gateway, kafka, "Публикует задачи на обработку", "Kafka topic: image_topic, base64 encoded")
+Rel(gateway, minio, "Скачивает обработанные изображения", "S3 API GET")
+Rel(gateway, jaeger, "Отправляет spans", "UDP/Thrift")
+
+Rel(auth_service, auth_db, "Управляет пользователями", "SQL")
+
+Rel(reducer, kafka, "Консьюмирует задачи", "Kafka consumer group: image_processor_group")
+Rel(reducer, minio, "Загружает обработанные изображения", "S3 API PUT")
+Rel(reducer, gateway_db, "Обновляет URL обработанных изображений", "SQL")
+Rel(reducer, jaeger, "Отправляет spans", "UDP/Thrift")
+
+Rel(prometheus, gateway, "Scrapes /metrics", "HTTP GET")
+Rel(prometheus, reducer, "Scrapes /metrics", "HTTP GET")
+Rel(prometheus, auth_service, "Scrapes /metrics", "HTTP GET")
+Rel(grafana, prometheus, "Queries metrics", "PromQL")
+
+@enduml

@@ -1,0 +1,3 @@
+
+Fpython:S1940")Use the opposite operator ("!=") instead.(Âô‚½þÿÿÿÿ
+tpython:S117$"]Rename this local variable "isTokenValid" to match the regular expression ^[_a-z][a-z0-9_]*$.(Ò º‰

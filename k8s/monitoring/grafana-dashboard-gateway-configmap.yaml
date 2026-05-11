@@ -1,0 +1,170 @@
+---
+# ConfigMap с дашбордом для Gateway
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-gateway
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app: grafana
+data:
+  gateway-metrics.json: |-
+    {
+      "annotations": {"list": []},
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 1,
+      "id": null,
+      "panels": [
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "id": 1,
+          "targets": [{
+            "expr": "sum(rate(gateway_http_requests_total[5m])) by (status)",
+            "legendFormat": "Status {{status}}"
+          }],
+          "title": "Gateway: HTTP Request Rate by Status",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0},
+          "id": 2,
+          "targets": [{
+            "expr": "sum(rate(gateway_http_requests_total{status=~\"5..\"}[5m])) / sum(rate(gateway_http_requests_total[5m]))"
+          }],
+          "title": "Gateway: Error Rate",
+          "type": "gauge"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
+          "id": 3,
+          "targets": [{
+            "expr": "sum(gateway_http_requests_inprogress) by (endpoint)",
+            "legendFormat": "{{endpoint}}"
+          }],
+          "title": "Gateway: Active Requests",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "id": 4,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum(rate(gateway_http_request_duration_seconds_bucket[5m])) by (le, endpoint))",
+              "legendFormat": "p50 - {{endpoint}}"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(gateway_http_request_duration_seconds_bucket[5m])) by (le, endpoint))",
+              "legendFormat": "p95 - {{endpoint}}"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum(rate(gateway_http_request_duration_seconds_bucket[5m])) by (le, endpoint))",
+              "legendFormat": "p99 - {{endpoint}}"
+            }
+          ],
+          "title": "Gateway: Response Time Percentiles",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "id": 5,
+          "targets": [
+            {
+              "expr": "sum(rate(gateway_images_uploaded_total[5m])) by (status)",
+              "legendFormat": "Upload {{status}}"
+            },
+            {
+              "expr": "sum(rate(gateway_images_downloaded_total[5m])) by (status)",
+              "legendFormat": "Download {{status}}"
+            }
+          ],
+          "title": "Gateway: Image Operations Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "id": 6,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(gateway_image_upload_duration_seconds_bucket[5m])) by (le))",
+              "legendFormat": "Upload p95"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(gateway_image_download_duration_seconds_bucket[5m])) by (le))",
+              "legendFormat": "Download p95"
+            }
+          ],
+          "title": "Gateway: Image Operation Duration (p95)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "id": 7,
+          "targets": [{
+            "expr": "sum(rate(gateway_kafka_messages_sent_total[5m])) by (topic, status)",
+            "legendFormat": "{{topic}} - {{status}}"
+          }],
+          "title": "Gateway: Kafka Messages Sent",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+          "id": 8,
+          "targets": [{
+            "expr": "sum(rate(gateway_minio_operations_total[5m])) by (operation, status)",
+            "legendFormat": "{{operation}} - {{status}}"
+          }],
+          "title": "Gateway: MinIO Operations",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+          "id": 9,
+          "targets": [{
+            "expr": "sum(rate(gateway_db_queries_total[5m])) by (operation, status)",
+            "legendFormat": "{{operation}} - {{status}}"
+          }],
+          "title": "Gateway: Database Queries",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32},
+          "id": 10,
+          "targets": [{
+            "expr": "sum(rate(gateway_jwt_validation_total[5m])) by (status)",
+            "legendFormat": "{{status}}"
+          }],
+          "title": "Gateway: JWT Validation",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32},
+          "id": 11,
+          "targets": [{
+            "expr": "gateway_active_users"
+          }],
+          "title": "Gateway: Active Users",
+          "type": "gauge"
+        }
+      ],
+      "refresh": "10s",
+      "schemaVersion": 38,
+      "style": "dark",
+      "tags": ["gateway", "api"],
+      "time": {"from": "now-1h", "to": "now"},
+      "title": "Gateway Service Metrics",
+      "uid": "gateway-metrics",
+      "version": 1
+    }

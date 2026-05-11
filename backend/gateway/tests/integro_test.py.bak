@@ -1,0 +1,46 @@
+import pytest
+from httpx import AsyncClient
+from main import app
+from models import Users
+from unittest.mock import AsyncMock, patch
+
+
+@pytest.fixture
+async def client():
+    async with AsyncClient(app=app, base_url="http://test") as ac:
+        yield ac
+
+
+@pytest.fixture
+def mock_jwt_dependency():
+    return AsyncMock()
+
+
+@pytest.mark.asyncio
+async def test_upload_image(client, mock_jwt_dependency):
+    with patch('bearer.JWTBearer.__call__', return_value=mock_jwt_dependency):
+        file_content = b"fake image content"
+        response = await client.post("/upload_image", files={"file": ("image.jpg", file_content)})
+
+        assert response.status_code == 200
+        assert "filename" in response.json()
+
+
+@pytest.mark.asyncio
+async def test_get_image(client, mock_jwt_dependency):
+    with patch('bearer.JWTBearer.__call__', return_value=mock_jwt_dependency):
+        # Предполагается, что картинка с таким именем уже загружена
+        file_name = "example.jpg"
+        response = await client.get(f"/images/{file_name}")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/jpeg"
+
+
+@pytest.mark.asyncio
+async def test_get_images(client, mock_jwt_dependency):
+    with patch('bearer.JWTBearer.__call__', return_value=mock_jwt_dependency):
+        response = await client.get("/images")
+
+        assert response.status_code == 200
+        assert isinstance(response.json(), list)

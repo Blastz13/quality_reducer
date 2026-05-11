@@ -1,0 +1,176 @@
+---
+# ConfigMap с дашбордом для приложения
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-quality-reducer
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app: grafana
+data:
+  quality-reducer-app.json: |
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "gnetId": null,
+      "graphTooltip": 1,
+      "id": null,
+      "links": [],
+      "panels": [
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "id": 1,
+          "targets": [
+            {
+              "expr": "sum(rate(http_requests_total{app=\"quality-reducer\"}[5m])) by (status)",
+              "legendFormat": "{{status}}"
+            }
+          ],
+          "title": "HTTP Request Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "id": 2,
+          "targets": [
+            {
+              "expr": "sum(rate(http_requests_total{app=\"quality-reducer\",status=~\"5..\"}[5m])) / sum(rate(http_requests_total{app=\"quality-reducer\"}[5m]))"
+            }
+          ],
+          "title": "Error Rate",
+          "type": "gauge"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "id": 3,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{app=\"quality-reducer\"}[5m])) by (le, endpoint))",
+              "legendFormat": "p50 - {{endpoint}}"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{app=\"quality-reducer\"}[5m])) by (le, endpoint))",
+              "legendFormat": "p95 - {{endpoint}}"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{app=\"quality-reducer\"}[5m])) by (le, endpoint))",
+              "legendFormat": "p99 - {{endpoint}}"
+            }
+          ],
+          "title": "Response Time Percentiles",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "id": 4,
+          "targets": [
+            {
+              "expr": "sum(rate(images_processed_total{app=\"quality-reducer\"}[5m])) by (status)",
+              "legendFormat": "{{status}}"
+            }
+          ],
+          "title": "Images Processed Rate",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "10s",
+      "schemaVersion": 27,
+      "style": "dark",
+      "tags": ["quality-reducer", "application"],
+      "time": {"from": "now-1h", "to": "now"},
+      "title": "Quality Reducer Application",
+      "uid": "quality-reducer-app",
+      "version": 1
+    }
+
+---
+# ConfigMap с дашбордом для инфраструктуры
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-infrastructure
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app: grafana
+data:
+  infrastructure.json: |
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "gnetId": null,
+      "graphTooltip": 1,
+      "id": null,
+      "links": [],
+      "panels": [
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "id": 1,
+          "targets": [
+            {
+              "expr": "sum(container_memory_usage_bytes{pod=~\"quality-reducer.*\"}) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "title": "Memory Usage by Pod",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "id": 2,
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{pod=~\"quality-reducer.*\"}[5m])) by (pod)",
+              "legendFormat": "{{pod}}"
+            }
+          ],
+          "title": "CPU Usage by Pod",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "id": 3,
+          "targets": [
+            {
+              "expr": "sum(db_connections{app=\"quality-reducer\"}) by (pool, state)",
+              "legendFormat": "{{pool}} - {{state}}"
+            }
+          ],
+          "title": "Database Connections",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "Prometheus",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "id": 4,
+          "targets": [
+            {
+              "expr": "sum(queue_size{app=\"quality-reducer\"}) by (queue_name)",
+              "legendFormat": "{{queue_name}}"
+            }
+          ],
+          "title": "Queue Size",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "10s",
+      "schemaVersion": 27,
+      "style": "dark",
+      "tags": ["quality-reducer", "infrastructure"],
+      "time": {"from": "now-1h", "to": "now"},
+      "title": "Quality Reducer Infrastructure",
+      "uid": "quality-reducer-infra",
+      "version": 1
+    }

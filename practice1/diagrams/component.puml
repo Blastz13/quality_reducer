@@ -1,0 +1,79 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма компонентов Gateway Service
+
+Container(web_app, "Web Application", "HTML/JS", "Клиентское приложение")
+
+Container_Boundary(gateway, "Gateway Service") {
+    Component(upload_endpoint, "Upload Image Endpoint", "FastAPI Router", "POST /upload_image - принимает файл и JWT")
+    Component(get_image_endpoint, "Get Image Endpoint", "FastAPI Router", "GET /images/{file_name} - возвращает изображение")
+    Component(list_images_endpoint, "List Images Endpoint", "FastAPI Router", "GET /images - возвращает список изображений пользователя")
+
+    Component(jwt_bearer, "JWT Bearer", "JWTBearer class", "Валидирует JWT токен из Authorization header")
+    Component(user_service, "User Service", "services.py", "Бизнес-логика работы с пользователями")
+    Component(image_service, "Image Service", "services.py", "Бизнес-логика работы с изображениями")
+
+    Component(user_repo, "User Repository", "tables.py + SQLAlchemy", "ORM модель Users для доступа к данным пользователей")
+    Component(image_repo, "Image Repository", "tables.py + SQLAlchemy", "ORM модель Images для доступа к метаданным изображений")
+    Component(db_session, "Database Session Manager", "db.py", "Управление асинхронными сессиями SQLAlchemy")
+
+    Component(kafka_producer, "Kafka Producer", "AIOKafkaProducer", "Отправка сообщений в Kafka")
+    Component(minio_client, "MinIO Client", "Minio SDK", "Взаимодействие с объектным хранилищем")
+    Component(jaeger_tracer, "Jaeger Tracer", "OpenTelemetry", "Инструментирование кода для distributed tracing")
+    Component(metrics_exporter, "Prometheus Metrics Exporter", "prometheus_client", "Экспортирует метрики производительности через /metrics endpoint")
+    Component(metrics_endpoint, "Metrics Endpoint", "FastAPI Router", "GET /metrics - предоставляет метрики в формате Prometheus")
+}
+
+ContainerDb(gateway_db, "Gateway Database", "PostgreSQL", "Хранит пользователей и метаданные изображений")
+System_Ext(kafka, "Apache Kafka", "Брокер сообщений")
+System_Ext(minio, "MinIO", "Объектное хранилище")
+System_Ext(jaeger, "Jaeger", "Tracing система")
+System_Ext(prometheus, "Prometheus", "Сбор метрик")
+System_Ext(grafana, "Grafana", "Визуализация")
+
+' API Layer → Business Logic
+Rel(web_app, upload_endpoint, "1. POST /upload_image", "multipart/form-data + JWT")
+Rel(web_app, get_image_endpoint, "2. GET /images/{name}", "HTTPS + JWT")
+Rel(web_app, list_images_endpoint, "3. GET /images", "HTTPS + JWT")
+
+Rel(upload_endpoint, jwt_bearer, "validates token")
+Rel(get_image_endpoint, jwt_bearer, "validates token")
+Rel(list_images_endpoint, jwt_bearer, "validates token")
+
+Rel(upload_endpoint, jaeger_tracer, "instruments with spans")
+Rel(get_image_endpoint, jaeger_tracer, "instruments with spans")
+Rel(list_images_endpoint, jaeger_tracer, "instruments with spans")
+
+' Business Logic Layer
+Rel(jwt_bearer, user_service, "get_current_user(token)")
+Rel(upload_endpoint, image_service, "create_image(user_id, filename)")
+Rel(list_images_endpoint, image_service, "get_all_images()")
+
+' Business Logic → Data Access
+Rel(user_service, user_repo, "queries user by email")
+Rel(image_service, image_repo, "CRUD operations on Images")
+
+Rel(user_repo, db_session, "uses async session")
+Rel(image_repo, db_session, "uses async session")
+
+' Infrastructure Layer
+Rel(upload_endpoint, kafka_producer, "send_and_wait(topic, message)", "encodes to base64")
+Rel(get_image_endpoint, minio_client, "get_object(bucket, filename)")
+
+Rel(db_session, gateway_db, "executes SQL queries", "asyncpg")
+Rel(kafka_producer, kafka, "publishes message", "image_topic")
+Rel(minio_client, minio, "downloads image", "S3 API")
+Rel(jaeger_tracer, jaeger, "exports spans", "UDP/Thrift")
+
+' Metrics collection
+Rel(upload_endpoint, metrics_exporter, "increments counters")
+Rel(get_image_endpoint, metrics_exporter, "increments counters")
+Rel(list_images_endpoint, metrics_exporter, "increments counters")
+Rel(metrics_exporter, metrics_endpoint, "exposes metrics data")
+Rel(prometheus, metrics_endpoint, "scrapes /metrics", "HTTP GET")
+Rel(grafana, prometheus, "queries for dashboards", "PromQL")
+
+@enduml

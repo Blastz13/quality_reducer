@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>История изображений</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(to right, #eef2f3, #8e9eab);
+            color: #333;
+        }
+
+        h1 {
+            text-align: center;
+            color: #444;
+            margin-bottom: 20px;
+            font-size: 2rem;
+        }
+
+        .image-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .image-item {
+            background-color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            margin: 10px 0;
+            width: 100%;
+            max-width: 400px;
+            transition: transform 0.3s;
+        }
+
+        .image-item:hover {
+            transform: scale(1.02);
+        }
+
+        .image-item img {
+            max-width: 100%;
+            height: auto;
+            border-bottom: 5px solid #8e9eab;
+        }
+
+        .download-btn {
+            display: block;
+            margin: 10px auto;
+            padding: 10px 15px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .download-btn:hover {
+            background-color: #0056b3;
+        }
+
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            .image-item h3 {
+                font-size: 1em;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<h1>История изображений</h1>
+<div class="image-container" id="historyContainer">
+    <!-- Здесь будут отображаться изображения -->
+</div>
+
+<script>
+    const historyContainer = document.getElementById('historyContainer');
+
+    // Функция для запроса изображений с бэкенда
+    async function fetchImages() {
+        try {
+            const jwtToken = localStorage.getItem('jwtToken');
+            const headers = {
+                'Authorization': `Bearer ${jwtToken}`,
+            };
+            const response = await fetch('/images', {
+                headers: headers
+            }); // Замените на ваш URL API
+            if (!response.ok) {
+                throw new Error('Сеть не отвечает');
+            }
+            const images = await response.json();
+            displayImages(images);
+        } catch (error) {
+            console.error('Ошибка fetching images:', error);
+            historyContainer.innerHTML = '<p>Не удалось загрузить изображения. Попробуйте позже.</p>';
+        }
+    }
+
+    // Функция для отображения изображений
+    function displayImages(images) {
+        if (images.length === 0) {
+            historyContainer.innerHTML = '<p>История изображений пуста. Загрузите изображения на главной странице.</p>';
+            return;
+        }
+
+        images.forEach(image => {
+            const imageItem = document.createElement('div');
+            imageItem.className = 'image-item';
+
+            // Если есть presigned URL из MinIO - используем его, иначе пытаемся получить через API
+            let imageUrl;
+            if (image.url && image.url.startsWith('http')) {
+                // Presigned URL из MinIO
+                imageUrl = image.url;
+            } else {
+                // Fallback на API эндпоинт с авторизацией
+                imageUrl = `/images/${image.unique_code}`;
+            }
+
+            const imageElement = image.url && image.url.startsWith('http')
+                ? `<img src="${imageUrl}" alt="${image.unique_code}" onerror="this.parentElement.innerHTML='<p style=\\'padding:20px;\\'>Изображение не найдено или еще обрабатывается</p>'">`
+                : `<p style='padding:20px;'>Изображение еще обрабатывается...</p>`;
+
+            imageItem.innerHTML = `
+                    <h3>${image.unique_code}</h3>
+                    ${imageElement}
+                    ${image.url && image.url.startsWith('http') ? `<button class="download-btn" onclick="downloadImage('${imageUrl}', '${image.unique_code}')">Скачать изображение</button>` : ''}
+                `;
+            historyContainer.appendChild(imageItem);
+        });
+    }
+
+    // Функция для скачивания изображения
+    function downloadImage(imageSrc, imageTitle) {
+        const a = document.createElement('a');
+        a.href = imageSrc;
+        a.download = imageTitle || 'downloaded_image';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    }
+
+    // Вызов функции для получения изображений при загрузке страницы
+    fetchImages();
+</script>
+</body>
+</html>

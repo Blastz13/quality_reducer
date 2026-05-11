@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход пользователя</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(to right, #e0c3fc, #8ec5fc);
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .login-container {
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+            width: 300px;
+            text-align: center;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+            color: #444;
+            font-size: 1.5rem;
+        }
+
+        input[type="text"],
+        input[type="password"] {
+            width: calc(100% - 22px); /* Учитываем отступы и границы */
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            box-sizing: border-box; /* Учитываем отступы в ширине */
+        }
+
+        .login-btn {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            padding: 10px;
+            cursor: pointer;
+            width: 100%;
+        }
+
+        .login-btn:hover {
+            background-color: #0056b3;
+        }
+
+        .register-btn {
+            background-color: #6c757d;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            padding: 10px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .register-btn:hover {
+            background-color: #5a6268;
+        }
+
+        .error-message {
+            color: red;
+            margin: 10px 0;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="login-container">
+    <h1>Вход</h1>
+    <form id="loginForm">
+        <input type="text" id="username" placeholder="Имя пользователя" required>
+        <input type="password" id="password" placeholder="Пароль" required>
+        <button type="submit" class="login-btn">Войти</button>
+        <p class="error-message" id="errorMessage"></p>
+    </form>
+    <button class="register-btn" onclick="window.location.href='/registration'">Регистрация</button>
+</div>
+
+<script>
+    document.getElementById('loginForm').addEventListener('submit', async (event) => {
+        event.preventDefault(); // Предотвращение отправки формы
+
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const errorMessage = document.getElementById('errorMessage');
+
+        // Очистка предыдущих сообщений об ошибках
+        errorMessage.textContent = '';
+
+        // Простейшая валидация
+        if (!username || !password) {
+            errorMessage.textContent = 'Пожалуйста, заполните все поля.';
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/v1/users/login', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({"email": username, "password": password}),
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                const token = data.token; // Предполагается, что токен приходит в поле 'token'
+
+                // Сохранение JWT токена в localStorage
+                localStorage.setItem('jwtToken', token);
+
+                // Редирект на index.html
+                window.location.href = '/main';
+            } else {
+                const errorData = await response.json();
+                errorMessage.textContent = errorData.message || 'Ошибка входа, проверьте учетные данные.';
+            }
+        } catch (error) {
+            console.error('Ошибка при входе:', error);
+            errorMessage.textContent = 'Ошибка сети, попробуйте позже.';
+        }
+    });
+</script>
+</body>
+</html>

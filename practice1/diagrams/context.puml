@@ -1,0 +1,28 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_WITH_LEGEND()
+
+title Диаграмма контекста системы Quality Reducer
+
+Person(user, "Пользователь", "Зарегистрированный пользователь, загружающий изображения для обработки")
+
+System(quality_reducer, "Quality Reducer", "Микросервисная система на FastAPI + Kafka для асинхронной обработки и снижения качества изображений")
+
+System_Ext(kafka, "Apache Kafka", "Брокер сообщений для асинхронной обработки изображений")
+System_Ext(minio, "MinIO", "S3-совместимое объектное хранилище для обработанных изображений")
+System_Ext(postgres, "PostgreSQL", "Реляционная база данных для хранения пользователей и метаданных изображений")
+System_Ext(jaeger, "Jaeger", "Система distributed tracing для мониторинга и отладки микросервисов")
+System_Ext(prometheus, "Prometheus", "Система сбора и хранения метрик производительности")
+System_Ext(grafana, "Grafana", "Платформа визуализации метрик и создания дашбордов")
+
+Rel(user, quality_reducer, "Загружает изображения, просматривает историю обработанных файлов", "HTTPS/REST")
+Rel(user, grafana, "Просматривает метрики и дашборды системы", "HTTPS")
+Rel(quality_reducer, kafka, "Публикует задачи на обработку изображений", "Kafka Protocol")
+Rel(quality_reducer, minio, "Сохраняет и получает обработанные изображения", "S3 API")
+Rel(quality_reducer, postgres, "Читает и записывает метаданные пользователей и изображений", "PostgreSQL Protocol")
+Rel(quality_reducer, jaeger, "Отправляет метрики трейсинга и spans", "UDP/Thrift")
+Rel(prometheus, quality_reducer, "Собирает метрики через /metrics endpoints", "HTTP pull model")
+Rel(grafana, prometheus, "Запрашивает данные метрик для визуализации", "PromQL")
+
+@enduml

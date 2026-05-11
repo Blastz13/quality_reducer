@@ -1,0 +1,8 @@
+auth:
+  enabled: true
+  sentinel: true
+  password: "password"
+
+replica:
+  kind: StatefulSet
+  replicaCount: 0

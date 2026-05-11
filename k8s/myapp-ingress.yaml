@@ -1,0 +1,52 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: myapp-ingress
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: myapp.local
+    http:
+      paths:
+      # Порядок КРИТИЧЕН! Более специфичные пути ПЕРВЫМИ
+
+      # Gateway API endpoints (БЕЗ префикса /api)
+      - path: /upload_image
+        pathType: Prefix
+        backend:
+          service:
+            name: gateway-app-gateway-chart
+            port:
+              number: 8080
+      - path: /images
+        pathType: Prefix
+        backend:
+          service:
+            name: gateway-app-gateway-chart
+            port:
+              number: 8080
+
+      # Auth Service endpoints
+      - path: /health
+        pathType: Prefix
+        backend:
+          service:
+            name: auth-app-auth-chart
+            port:
+              number: 8000
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: auth-app-auth-chart
+            port:
+              number: 8000
+
+      # Frontend (главная страница) - ПОСЛЕДНИЙ
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: frontend-app-frontend-chart
+            port:
+              number: 80

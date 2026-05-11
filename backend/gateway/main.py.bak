@@ -1,0 +1,159 @@
+import base64
+import json
+import os
+import uuid
+from datetime import datetime, timezone
+
+import jwt
+import typer
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
+from fastapi.responses import StreamingResponse
+from aiokafka import AIOKafkaProducer
+import asyncio
+from minio import Minio
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette import status
+from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
+
+from bearer import JWTBearer
+from db import get_session, init_models, async_session
+from schemas import ImagesSchema
+from services import create_image, get_all_images, get_user
+from tables import Users
+
+from opentelemetry import trace
+from opentelemetry.exporter.jaeger.thrift import JaegerExporter
+from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+trace.set_tracer_provider(
+    TracerProvider(
+        resource=Resource.create({SERVICE_NAME: 'GATEWAY'})
+    )
+)
+jaeger_exporter = JaegerExporter(
+    agent_host_name='jaeger-agent.jaeger-dev',
+    agent_port=6831
+)
+trace.get_tracer_provider().add_span_processor(
+    BatchSpanProcessor(jaeger_exporter)
+)
+tracer = trace.get_tracer(__name__)
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=['*'],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+loop = asyncio.get_event_loop()
+
+KAFKA_BROKER = f"{os.getenv('KAFKA_BROKER_URL')}:{os.getenv('KAFKA_BROKER_PORT')}"  # Замените на адрес вашего брокера Kafka
+TOPIC = 'image_topic'
+MINIO_ENDPOINT = f"{os.getenv('MINIO_ENDPOINT')}:{os.getenv('MINIO_PORT')}"
+MINIO_ACCESS_KEY = f"{os.getenv('MINIO_ACCESS_KEY')}"
+MINIO_SECRET_KEY = f"{os.getenv('MINIO_SECRET_KEY')}"
+BUCKET_NAME = 'images'
+
+producer = AIOKafkaProducer(
+    loop=loop,
+    bootstrap_servers=KAFKA_BROKER,
+    value_serializer=lambda v: json.dumps(v).encode('utf-8')
+)
+minio_client = Minio(MINIO_ENDPOINT, access_key=MINIO_ACCESS_KEY, secret_key=MINIO_SECRET_KEY, secure=False)
+
+cli = typer.Typer()
+
+
+@cli.command()
+def db_init_models(_):
+    asyncio.run(init_models())
+
+
+async def start_producer():
+    await producer.start()
+
+
+async def stop_producer():
+    await producer.stop()
+
+
+@app.on_event("startup")
+async def startup_event():
+    await start_producer()
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    await stop_producer()
+
+
+#
+
+def get_token(request: Request):
+    schema, token = request.headers.get("Authorization").split(' ')
+    print(schema, token)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Token not found')
+    return token
+
+
+async def get_current_user(token: str = Depends(get_token)):
+    try:
+        payload = jwt.decode(token, 'secret', algorithms=['HS256'])
+    except Exception as ex:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Токен не валидный!')
+
+    expire = payload.get('exp')
+    expire_time = datetime.fromtimestamp(int(expire), tz=timezone.utc)
+    if (not expire) or (expire_time < datetime.now(timezone.utc)):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Токен истек')
+
+    async with async_session() as session:
+        user = await get_user(session=session, email=payload['email'])
+    print(user)
+    return user
+
+
+@app.post("/upload_image", dependencies=[Depends(JWTBearer())])
+async def upload_image(file: UploadFile = File(...), session: AsyncSession = Depends(get_session),
+                       user: Users = Depends(get_current_user)):
+
+    with tracer.start_as_current_span('RecieveImage'):
+        filename = str(uuid.uuid4())
+        contents = await file.read()
+        await create_image(session=session, user_id=user.id, unique_code=filename)
+        with tracer.start_as_current_span('ProcessImage'):
+            await producer.send_and_wait(
+                TOPIC,
+                {'filename': filename, 'file': base64.b64encode(contents).decode('utf-8')})
+            return {"filename": filename}
+
+
+@app.get("/images/{file_name}", dependencies=[Depends(JWTBearer())])
+async def get_image(file_name: str):
+    with tracer.start_as_current_span('GetImage'):
+        try:
+            with tracer.start_as_current_span('DownloadImage'):
+                response = minio_client.get_object(BUCKET_NAME, file_name)
+                return StreamingResponse(response, media_type="image/jpeg")
+        except Exception as ex:
+            print(ex)
+            raise HTTPException(status_code=404, detail="Image not found.")
+
+
+@app.get("/images", dependencies=[Depends(JWTBearer())], response_model=list[ImagesSchema])
+async def get_images(session: AsyncSession = Depends(get_session), user: Users = Depends(get_current_user)):
+    with tracer.start_as_current_span('GetImages'):
+        response = await get_all_images(session)
+        return response
+
+
+if __name__ == "__main__":
+    cli()

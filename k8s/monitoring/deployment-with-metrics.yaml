@@ -1,0 +1,156 @@
+---
+# Пример Deployment с настройками для Prometheus
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quality-reducer
+  namespace: default
+  labels:
+    app: quality-reducer
+    version: v1
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: quality-reducer
+  template:
+    metadata:
+      labels:
+        app: quality-reducer
+        version: v1
+      # ВАЖНО: Аннотации для Prometheus scraping
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: app
+          image: quality-reducer:latest
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: metrics  # Порт для метрик
+              containerPort: 8000
+              protocol: TCP
+
+          env:
+            - name: APP_VERSION
+              value: "1.0.0"
+            - name: ENVIRONMENT
+              value: "production"
+            - name: PROMETHEUS_MULTIPROC_DIR
+              value: "/tmp/prometheus_multiproc"
+
+          # Health checks
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+
+          volumeMounts:
+            - name: prometheus-multiproc
+              mountPath: /tmp/prometheus_multiproc
+
+      volumes:
+        - name: prometheus-multiproc
+          emptyDir: {}
+
+---
+# Service для приложения
+apiVersion: v1
+kind: Service
+metadata:
+  name: quality-reducer
+  namespace: default
+  labels:
+    app: quality-reducer
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    - name: metrics  # ВАЖНО: Именованный порт для метрик
+      port: 8000
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app: quality-reducer
+
+---
+# HorizontalPodAutoscaler на основе метрик
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: quality-reducer-hpa
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: quality-reducer
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    # CPU utilization
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+
+    # Memory utilization
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+
+    # Custom metric: HTTP requests per second
+    # Требует Prometheus Adapter
+    - type: Pods
+      pods:
+        metric:
+          name: http_requests_per_second
+        target:
+          type: AverageValue
+          averageValue: "1000"
+
+---
+# PodDisruptionBudget для обеспечения доступности
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: quality-reducer-pdb
+  namespace: default
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: quality-reducer

@@ -1,0 +1,155 @@
+---
+# ServiceMonitor для автоматического обнаружения метрик приложения
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: quality-reducer-monitor
+  namespace: monitoring
+  labels:
+    app: quality-reducer
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: quality-reducer
+  namespaceSelector:
+    matchNames:
+      - default  # namespace где развернуто приложение
+  endpoints:
+    - port: metrics  # имя порта в Service
+      interval: 30s
+      path: /metrics
+      scheme: http
+      # Опционально: relabeling для добавления меток
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+        - sourceLabels: [__meta_kubernetes_service_name]
+          targetLabel: service
+
+---
+# PodMonitor для прямого мониторинга подов (альтернатива ServiceMonitor)
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: quality-reducer-pods
+  namespace: monitoring
+  labels:
+    app: quality-reducer
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: quality-reducer
+  namespaceSelector:
+    matchNames:
+      - default
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      path: /metrics
+      scheme: http
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+
+---
+# PrometheusRule для алертов приложения
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: quality-reducer-alerts
+  namespace: monitoring
+  labels:
+    app: quality-reducer
+    release: prometheus
+spec:
+  groups:
+    - name: quality-reducer.rules
+      interval: 30s
+      rules:
+        # Alert: High Error Rate
+        - alert: HighErrorRate
+          expr: |
+            rate(http_requests_total{status=~"5.."}[5m]) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+            component: quality-reducer
+          annotations:
+            summary: "High error rate detected"
+            description: "Error rate is {{ $value | humanizePercentage }} for {{ $labels.pod }}"
+
+        # Alert: High Response Time
+        - alert: HighResponseTime
+          expr: |
+            histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+          for: 10m
+          labels:
+            severity: warning
+            component: quality-reducer
+          annotations:
+            summary: "High response time detected"
+            description: "95th percentile response time is {{ $value }}s for {{ $labels.pod }}"
+
+        # Alert: Pod Down
+        - alert: PodDown
+          expr: |
+            up{job="quality-reducer-app"} == 0
+          for: 5m
+          labels:
+            severity: critical
+            component: quality-reducer
+          annotations:
+            summary: "Pod is down"
+            description: "Pod {{ $labels.pod }} has been down for more than 5 minutes"
+
+        # Alert: High Memory Usage
+        - alert: HighMemoryUsage
+          expr: |
+            container_memory_usage_bytes{pod=~"quality-reducer.*"} / container_spec_memory_limit_bytes{pod=~"quality-reducer.*"} > 0.9
+          for: 10m
+          labels:
+            severity: warning
+            component: quality-reducer
+          annotations:
+            summary: "High memory usage"
+            description: "Memory usage is {{ $value | humanizePercentage }} for {{ $labels.pod }}"
+
+        # Alert: High CPU Usage
+        - alert: HighCPUUsage
+          expr: |
+            rate(container_cpu_usage_seconds_total{pod=~"quality-reducer.*"}[5m]) > 0.8
+          for: 10m
+          labels:
+            severity: warning
+            component: quality-reducer
+          annotations:
+            summary: "High CPU usage"
+            description: "CPU usage is {{ $value | humanizePercentage }} for {{ $labels.pod }}"
+
+        # Alert: Too Many Restarts
+        - alert: PodRestartingTooOften
+          expr: |
+            rate(kube_pod_container_status_restarts_total{pod=~"quality-reducer.*"}[15m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+            component: quality-reducer
+          annotations:
+            summary: "Pod restarting too often"
+            description: "Pod {{ $labels.pod }} has restarted {{ $value }} times in the last 15 minutes"
+
+        # Recording rule: Request rate
+        - record: job:http_requests:rate5m
+          expr: |
+            sum by (job, method, status) (rate(http_requests_total[5m]))
+
+        # Recording rule: Error rate
+        - record: job:http_errors:rate5m
+          expr: |
+            sum by (job) (rate(http_requests_total{status=~"5.."}[5m]))

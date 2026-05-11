@@ -1,0 +1,220 @@
+# Конфигурация для kube-prometheus-stack
+# Установка: helm install prometheus prometheus-community/kube-prometheus-stack -f values-prometheus.yaml -n monitoring
+
+fullnameOverride: "prometheus"
+
+# Настройки Prometheus
+prometheus:
+  prometheusSpec:
+    # Retention настройки
+    retention: 30d
+    retentionSize: "10GB"
+
+    # Ресурсы
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+
+    # Storage
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 20Gi
+
+    # ServiceMonitor для автоматического обнаружения метрик
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+
+    # Дополнительные scrape configs для приложения
+    additionalScrapeConfigs:
+      - job_name: 'quality-reducer-app'
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names:
+                - default
+        relabel_configs:
+          # Собирать только поды с аннотацией prometheus.io/scrape: "true"
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+          # Использовать порт из аннотации prometheus.io/port
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: (.+)
+            target_label: __address__
+            replacement: ${1}:${2}
+          # Использовать path из аннотации prometheus.io/path
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          # Добавить метки с информацией о поде
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: kubernetes_namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: kubernetes_pod_name
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
+
+# Настройки Grafana
+grafana:
+  enabled: true
+
+  # Admin credentials
+  adminPassword: "admin123"  # ИЗМЕНИТЬ В PRODUCTION!
+
+  # Ресурсы
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  # Persistence для дашбордов
+  persistence:
+    enabled: true
+    size: 5Gi
+
+  # Ingress для доступа к Grafana
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    hosts:
+      - grafana.local  # ИЗМЕНИТЬ на ваш домен
+    tls:
+      - secretName: grafana-tls
+        hosts:
+          - grafana.local
+
+  # Datasources
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          url: http://prometheus-kube-prometheus-prometheus:9090
+          access: proxy
+          isDefault: true
+          jsonData:
+            timeInterval: 30s
+
+  # Dashboard providers
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: 'default'
+          orgId: 1
+          folder: ''
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+        - name: 'application'
+          orgId: 1
+          folder: 'Application'
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/application
+
+  # Готовые дашборды
+  dashboards:
+    default:
+      # Kubernetes cluster monitoring
+      kubernetes-cluster:
+        gnetId: 7249
+        revision: 1
+        datasource: Prometheus
+      # Node Exporter Full
+      node-exporter:
+        gnetId: 1860
+        revision: 27
+        datasource: Prometheus
+      # Kubernetes Pod Resources
+      pod-resources:
+        gnetId: 6417
+        revision: 1
+        datasource: Prometheus
+
+# Alertmanager
+alertmanager:
+  enabled: true
+
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+# Prometheus Operator
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# Node Exporter (метрики нод)
+nodeExporter:
+  enabled: true
+
+# Kube State Metrics (метрики K8s объектов)
+kubeStateMetrics:
+  enabled: true
+
+# Включить ServiceMonitors для компонентов K8s
+defaultRules:
+  create: true
+  rules:
+    alertmanager: true
+    etcd: true
+    configReloaders: true
+    general: true
+    k8s: true
+    kubeApiserverAvailability: true
+    kubeApiserverSlos: true
+    kubelet: true
+    kubeProxy: true
+    kubePrometheusGeneral: true
+    kubePrometheusNodeRecording: true
+    kubernetesApps: true
+    kubernetesResources: true
+    kubernetesStorage: true
+    kubernetesSystem: true
+    kubeScheduler: true
+    kubeStateMetrics: true
+    network: true
+    node: true
+    nodeExporterAlerting: true
+    nodeExporterRecording: true
+    prometheus: true
+    prometheusOperator: true

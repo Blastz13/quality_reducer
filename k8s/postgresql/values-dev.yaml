@@ -1,0 +1,16 @@
+global:
+  postgresql:
+    auth:
+      postgresPassword: "password"
+      username: "user"
+      password: "pass"
+      database: "db"
+
+auth:
+  postgresPassword: "password"
+  username: "user"
+  password: "pass"
+  database: "db"
+
+metrics:
+  enabled: true

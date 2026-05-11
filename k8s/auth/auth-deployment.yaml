@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/instance: auth
+  name: auth-deployment
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      name: auth-deployment
+  template:
+    metadata:
+      labels:
+        name: auth-deployment
+    spec:
+      containers:
+      - image: blastz13/auth
+        imagePullPolicy: Always
+        name: auth
+        ports:
+          - containerPort: 8000
+        env:
+          - name: ENV
+            value: "prod"
+          - name: DEBUG
+            value: "True"
+          - name: APP_HOST
+            value: "0.0.0.0"
+          - name: APP_PORT
+            value: "8000"
+          - name: MEDIA_UR
+            value: "./media"
+
+          - name: POSTGRES_USER_PROD
+            value: "user"
+          - name: POSTGRES_PASSWORD_PROD
+            value: "pass"
+          - name: POSTGRES_DB_PROD
+            value: "db"
+          - name: POSTGRES_PORT_PROD
+            value: "5432"
+          - name: POSTGRES_HOST_PROD
+            value: "postgresql.postgresql-dev-auth"
+
+          - name: REDIS_HOST
+            value: "redis-master.redis-dev"
+          - name: REDIS_PORT
+            value: "6379"
+          - name: JWT_SECRET_KEY
+            value: "secret"
+          - name: JWT_ALGORITHM
+            value: "HS256"
+
+
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      restartPolicy: Always

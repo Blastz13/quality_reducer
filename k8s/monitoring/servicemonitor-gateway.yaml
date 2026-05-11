@@ -1,0 +1,153 @@
+---
+# ServiceMonitor для Gateway сервиса
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: gateway-monitor
+  namespace: monitoring
+  labels:
+    app: gateway
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gateway-chart
+  namespaceSelector:
+    matchNames:
+      - default
+  endpoints:
+    - port: metrics
+      interval: 30s
+      path: /metrics
+      scheme: http
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+        - sourceLabels: [__meta_kubernetes_service_name]
+          targetLabel: service
+
+---
+# PrometheusRule для алертов Gateway
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gateway-alerts
+  namespace: monitoring
+  labels:
+    app: gateway
+    release: prometheus
+spec:
+  groups:
+    - name: gateway.rules
+      interval: 30s
+      rules:
+        # Alert: High Error Rate
+        - alert: GatewayHighErrorRate
+          expr: |
+            rate(gateway_http_requests_total{status=~"5.."}[5m]) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "Gateway: High error rate detected"
+            description: "Error rate is {{ $value | humanizePercentage }} for {{ $labels.pod }}"
+
+        # Alert: High Response Time
+        - alert: GatewayHighResponseTime
+          expr: |
+            histogram_quantile(0.95, rate(gateway_http_request_duration_seconds_bucket[5m])) > 2
+          for: 10m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "Gateway: High response time detected"
+            description: "95th percentile response time is {{ $value }}s for {{ $labels.pod }}"
+
+        # Alert: Gateway Pod Down
+        - alert: GatewayPodDown
+          expr: |
+            up{job="gateway-app"} == 0
+          for: 5m
+          labels:
+            severity: critical
+            component: gateway
+          annotations:
+            summary: "Gateway pod is down"
+            description: "Gateway pod {{ $labels.pod }} has been down for more than 5 minutes"
+
+        # Alert: High Image Upload Failures
+        - alert: GatewayHighUploadFailures
+          expr: |
+            rate(gateway_images_uploaded_total{status="error"}[5m]) / rate(gateway_images_uploaded_total[5m]) > 0.1
+          for: 10m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "Gateway: High image upload failure rate"
+            description: "Upload failure rate is {{ $value | humanizePercentage }}"
+
+        # Alert: Kafka Send Failures
+        - alert: GatewayKafkaSendFailures
+          expr: |
+            rate(gateway_kafka_messages_sent_total{status="error"}[5m]) > 0
+          for: 5m
+          labels:
+            severity: critical
+            component: gateway
+          annotations:
+            summary: "Gateway: Kafka send failures detected"
+            description: "Kafka messages are failing to send from {{ $labels.pod }}"
+
+        # Alert: MinIO Operation Failures
+        - alert: GatewayMinIOFailures
+          expr: |
+            rate(gateway_minio_operations_total{status="error"}[5m]) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "Gateway: MinIO operation failures"
+            description: "MinIO operations are failing for {{ $labels.operation }}"
+
+        # Alert: High JWT Validation Failures
+        - alert: GatewayHighJWTFailures
+          expr: |
+            rate(gateway_jwt_validation_total{status!="success"}[5m]) / rate(gateway_jwt_validation_total[5m]) > 0.2
+          for: 10m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "Gateway: High JWT validation failure rate"
+            description: "JWT validation failure rate is {{ $value | humanizePercentage }}"
+
+        # Alert: Database Query Failures
+        - alert: GatewayDBQueryFailures
+          expr: |
+            rate(gateway_db_queries_total{status="error"}[5m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+            component: gateway
+          annotations:
+            summary: "Gateway: Database query failures"
+            description: "Database queries are failing for operation {{ $labels.operation }}"
+
+        # Recording rules
+        - record: gateway:http_requests:rate5m
+          expr: |
+            sum by (method, endpoint, status) (rate(gateway_http_requests_total[5m]))
+
+        - record: gateway:http_errors:rate5m
+          expr: |
+            sum(rate(gateway_http_requests_total{status=~"5.."}[5m]))
+
+        - record: gateway:images_uploaded:rate5m
+          expr: |
+            sum by (status) (rate(gateway_images_uploaded_total[5m]))

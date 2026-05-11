@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="VcsDirectoryMappings">
+    <mapping directory="$PROJECT_DIR$/backend/auth/oidc-service" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/k8s/k8s-kafka-basic-install" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/k8s/krakend-helm-chart" vcs="Git" />
+  </component>
+</project>
